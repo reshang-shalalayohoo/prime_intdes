@@ -28,7 +28,9 @@ data class WaterLevelData(
 
 data class LocationData(
     val barangay: String = "Loading...",
-    val city: String = "Loading..."
+    val city: String = "Loading...",
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0
 )
 
 // Data class for Firestore users

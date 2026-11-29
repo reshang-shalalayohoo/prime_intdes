@@ -1,15 +1,12 @@
 package com.wharzc.prime.admin
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -46,40 +43,36 @@ fun AdminDashboard(onLogout: () -> Unit) {
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Filled.Wifi, contentDescription = "Wi-Fi Config") },
-                    label = { Text("Wi-Fi") },
-                    colors = NavigationBarItemDefaults.colors(selectedIconColor = bgColor, selectedTextColor = neonGreen, indicatorColor = neonGreen, unselectedIconColor = Color.LightGray, unselectedTextColor = Color.LightGray)
+                    icon = { Icon(Icons.Filled.People, contentDescription = "Users") },
+                    label = { Text("Users") },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = bgColor,
+                        selectedTextColor = neonGreen,
+                        indicatorColor = neonGreen,
+                        unselectedIconColor = Color.LightGray,
+                        unselectedTextColor = Color.LightGray
+                    )
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.AutoMirrored.Filled.ListAlt, contentDescription = "Audit Logs") },
-                    label = { Text("Logs") },
-                    colors = NavigationBarItemDefaults.colors(selectedIconColor = bgColor, selectedTextColor = neonGreen, indicatorColor = neonGreen, unselectedIconColor = Color.LightGray, unselectedTextColor = Color.LightGray)
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Filled.People, contentDescription = "Users") },
-                    label = { Text("Users") },
-                    colors = NavigationBarItemDefaults.colors(selectedIconColor = bgColor, selectedTextColor = neonGreen, indicatorColor = neonGreen, unselectedIconColor = Color.LightGray, unselectedTextColor = Color.LightGray)
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 3,
-                    onClick = { selectedTab = 3 },
                     icon = { Icon(Icons.Filled.Info, contentDescription = "About & Logout") },
                     label = { Text("About") },
-                    colors = NavigationBarItemDefaults.colors(selectedIconColor = bgColor, selectedTextColor = neonGreen, indicatorColor = neonGreen, unselectedIconColor = Color.LightGray, unselectedTextColor = Color.LightGray)
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = bgColor,
+                        selectedTextColor = neonGreen,
+                        indicatorColor = neonGreen,
+                        unselectedIconColor = Color.LightGray,
+                        unselectedTextColor = Color.LightGray
+                    )
                 )
             }
         }
     ) { padding ->
         Box(modifier = Modifier.padding(padding)) {
             when (selectedTab) {
-                0 -> AdminWiFiScreen()
-                1 -> AdminAuditLogsScreen()
-                2 -> AdminUsersScreen()
-                3 -> AdminAboutScreen(onLogout = onLogout)
+                0 -> AdminUsersScreen()
+                1 -> AdminAboutScreen(onLogout = onLogout)
             }
         }
     }
@@ -129,7 +122,11 @@ fun AdminAboutScreen(onLogout: () -> Unit) {
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(text = "Developers:", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text(text = "• Reshallyn D. Mortel\n• Silwen Dellova Galos\n• Jefferson Naquita\n• Cecille Ariane Dela Peña", color = Color.LightGray, fontSize = 13.sp)
+                Text(
+                    text = "• Reshallyn D. Mortel\n• Silwen Dellova Galos\n• Jefferson Naquita\n• Cecille Ariane Dela Peña",
+                    color = Color.LightGray,
+                    fontSize = 13.sp
+                )
 
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(text = "Consultant:", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
