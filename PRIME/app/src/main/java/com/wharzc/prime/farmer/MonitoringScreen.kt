@@ -1,340 +1,713 @@
 package com.wharzc.prime.farmer
 
-import android.location.Address
-import android.location.Geocoder
-import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.EventBusy
+import androidx.compose.material.icons.filled.Grass
+import androidx.compose.material.icons.filled.Opacity
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.Water
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wharzc.prime.model.AppStrings
+import com.wharzc.prime.model.LanguageState
 import com.wharzc.prime.model.NutrientStatus
 import com.wharzc.prime.model.SoilNutrientEvaluator
+import com.wharzc.prime.theme.*
+import com.wharzc.prime.viewmodel.HistoryViewModel
+import com.wharzc.prime.viewmodel.HourlyAverage
 import com.wharzc.prime.viewmodel.SensorViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Locale
 
-private val ColorOptimalGreen = Color(0xFF22C55E)
-private val ColorLowYellow = Color(0xFFFACC15)
-private val ColorHighRed = Color(0xFFEF4444)
-
-private fun npkColorAndLabel(status: NutrientStatus): Pair<Color, String> = when (status) {
-    NutrientStatus.LOW -> ColorLowYellow to "Low"
-    NutrientStatus.OPTIMAL -> ColorOptimalGreen to "Optimal"
-    NutrientStatus.HIGH -> ColorHighRed to "High"
-}
-
-private fun cleanBarangayName(raw: String?): String? {
-    val cleaned = raw
-        ?.replace(Regex("(?i)^(barangay|brgy\\.?|sitio|purok)\\s+"), "")
-        ?.trim()
-        ?.takeIf { it.isNotBlank() && !it.equals("unnamed road", ignoreCase = true) }
-    return cleaned?.let { "Brgy. $it" }
-}
-
-private fun extractBarangayAndCity(address: Address?): Pair<String?, String?> {
-    if (address == null) return null to null
-
-    val line0Parts = address.getAddressLine(0)
-        ?.split(",")
-        ?.map { it.trim() }
-        ?.filter { it.isNotBlank() }
-        .orEmpty()
-
-    val lineBarangay = line0Parts.firstOrNull {
-        it.contains("barangay", ignoreCase = true) || it.contains("brgy", ignoreCase = true)
-    }
-
-    val barangay = cleanBarangayName(
-        address.subLocality ?: lineBarangay ?: address.thoroughfare
-    )
-
-    val city = (address.locality ?: address.subAdminArea ?: line0Parts.getOrNull(1))
-        ?.replace(Regex("(?i)^municipality of\\s+"), "")
-        ?.trim()
-        ?.takeIf { it.isNotBlank() }
-
-    return barangay to city
-}
-
-private fun formatLocationText(barangay: String?, city: String?, lat: Double, lng: Double): String {
-    return when {
-        barangay != null && city != null -> "$barangay, $city"
-        barangay != null -> barangay
-        city != null -> city
-        else -> String.format(Locale.US, "%.4f, %.4f", lat, lng)
-    }
-}
-
 @Composable
-fun MonitoringScreen(viewModel: SensorViewModel) {
-    val data by viewModel.sensorData.collectAsState()
-    val context = LocalContext.current
+fun MonitoringScreen(
+    viewModel: SensorViewModel,
+    historyViewModel: HistoryViewModel,
+    selectedCalendar: Calendar = remember { Calendar.getInstance() },
+    onSelectCalendar: ((Calendar) -> Unit)? = null
+) {
+    val liveData by viewModel.sensorData.collectAsState()
+    val historyLogs by historyViewModel.monitoringLogs.collectAsState()
+    val listState = rememberLazyListState()
+    val currentLang = LanguageState.currentLanguage.value
 
-    val bgColor = Color(0xFF195532)
-    val cardColor = Color(0xFF2A5339)
-    val neonGreen = Color(0xFF00FFCC)
-    val neonBlue = Color(0xFF42A5F5)
+    // Date synchronization state
+    val todayCal = remember { Calendar.getInstance() }
+    val isTodaySelected = selectedCalendar.get(Calendar.YEAR) == todayCal.get(Calendar.YEAR) &&
+            selectedCalendar.get(Calendar.DAY_OF_YEAR) == todayCal.get(Calendar.DAY_OF_YEAR)
 
-    val nStatus = remember(data.npk.nitrogen) { SoilNutrientEvaluator.classifyN(data.npk.nitrogen) }
-    val pStatus = remember(data.npk.phosphorus) { SoilNutrientEvaluator.classifyP(data.npk.phosphorus) }
-    val kStatus = remember(data.npk.potassium) { SoilNutrientEvaluator.classifyK(data.npk.potassium) }
+    val dateFormat = remember { SimpleDateFormat("MM/dd/yyyy", Locale.US) }
+    val selectedDateStr = remember(selectedCalendar) { dateFormat.format(selectedCalendar.time) }
+    val displayDateFormat = remember { SimpleDateFormat("MMMM d, yyyy", Locale.US) }
+    val selectedDateDisplay = remember(selectedCalendar) { displayDateFormat.format(selectedCalendar.time) }
 
-    val (nColor, nLabel) = npkColorAndLabel(nStatus)
-    val (pColor, pLabel) = npkColorAndLabel(pStatus)
-    val (kColor, kLabel) = npkColorAndLabel(kStatus)
+    LaunchedEffect(selectedDateStr) {
+        historyViewModel.loadDataForDate(selectedDateStr)
+    }
 
-    var resolvedLocation by remember { mutableStateOf("Locating device...") }
+    val hasHistoricalData = historyLogs.isNotEmpty()
 
-    LaunchedEffect(data.location.latitude, data.location.longitude, data.location.barangay, data.location.city) {
-        val lat = data.location.latitude
-        val lng = data.location.longitude
+    // Collapse states
+    var npkExpanded by remember { mutableStateOf(true) }
+    var waterQualityExpanded by remember { mutableStateOf(true) }
+    var waterLevelExpanded by remember { mutableStateOf(true) }
 
-        val hasValidCoords = lat != 0.0 && lng != 0.0 &&
-                lat in -90.0..90.0 && lng in -180.0..180.0
+    // Active log category dialog
+    var activeLogCategory by remember { mutableStateOf<LogCategory?>(null) }
 
-        if (!hasValidCoords) {
-            val fallbackBrgy = cleanBarangayName(data.location.barangay.takeIf { it != "Loading..." })
-            val fallbackCity = data.location.city.takeIf { it.isNotBlank() && it != "Loading..." }
-            resolvedLocation = when {
-                fallbackBrgy != null && fallbackCity != null -> "$fallbackBrgy, $fallbackCity"
-                fallbackBrgy != null -> fallbackBrgy
-                fallbackCity != null -> fallbackCity
-                else -> "Location unavailable"
-            }
-            return@LaunchedEffect
-        }
+    // Synchronize telemetry readings based on selected calendar date
+    val lastLog = historyLogs.lastOrNull()
+    val isLive = isTodaySelected
 
-        resolvedLocation = withContext(Dispatchers.IO) {
-            try {
-                val geocoder = Geocoder(context, Locale.getDefault())
-                val address: Address? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    var result: Address? = null
-                    geocoder.getFromLocation(lat, lng, 1) { addresses ->
-                        result = addresses.firstOrNull()
-                    }
-                    var attempts = 0
-                    while (result == null && attempts < 20) {
-                        kotlinx.coroutines.delay(50)
-                        attempts++
-                    }
-                    result
-                } else {
-                    @Suppress("DEPRECATION")
-                    geocoder.getFromLocation(lat, lng, 1)?.firstOrNull()
-                }
+    val dispN = if (isLive) liveData.npk.nitrogen else (lastLog?.avgN?.toInt() ?: 0)
+    val dispP = if (isLive) liveData.npk.phosphorus else (lastLog?.avgP?.toInt() ?: 0)
+    val dispK = if (isLive) liveData.npk.potassium else (lastLog?.avgK?.toInt() ?: 0)
 
-                var (brgy, city) = extractBarangayAndCity(address)
+    val dispTemp = if (isLive) liveData.waterQuality.temperature else (lastLog?.avgTemp?.toDouble() ?: 0.0)
+    val dispTurbidity = if (isLive) liveData.waterQuality.turbidity else (lastLog?.avgTurbidity?.toDouble() ?: 0.0)
+    val dispPh = if (isLive) liveData.waterQuality.pH else (lastLog?.avgPh?.toDouble() ?: 7.0)
 
-                // Fallback to Nominatim if Geocoder omits Barangay or City
-                if (brgy == null || city == null) {
-                    val url = java.net.URL(
-                        "https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=$lat&lon=$lng&zoom=16&addressdetails=1"
-                    )
-                    val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-                        setRequestProperty("User-Agent", "PRIME-IoT-App/1.0")
-                        connectTimeout = 5000
-                        readTimeout = 5000
-                    }
-                    val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    val json = org.json.JSONObject(body)
-                    val addrObj = json.optJSONObject("address")
-                    if (addrObj != null) {
-                        val osmBrgy = cleanBarangayName(
-                            addrObj.optString("neighbourhood").ifBlank {
-                                addrObj.optString("suburb").ifBlank {
-                                    addrObj.optString("village").ifBlank {
-                                        addrObj.optString("hamlet")
-                                    }
-                                }
-                            }
-                        )
-                        val osmCity = addrObj.optString("city").ifBlank {
-                            addrObj.optString("municipality").ifBlank {
-                                addrObj.optString("town")
-                            }
-                        }.takeIf { it.isNotBlank() }
+    val dispWaterDist = if (isLive) liveData.waterLevel.distance else (lastLog?.avgWaterLvl?.toDouble() ?: 0.0)
+    val dispWaterStatus = if (isLive) liveData.waterLevel.status else (if (lastLog?.isOffline == true) "Offline" else "Online")
 
-                        brgy = brgy ?: osmBrgy
-                        city = city ?: osmCity
-                    }
-                }
+    val timestamp = if (isLive) {
+        if (liveData.timestamp.isNotBlank()) liveData.timestamp else "Just now"
+    } else {
+        lastLog?.time?.let { "Recorded: $it" } ?: "Archive"
+    }
 
-                formatLocationText(brgy, city, lat, lng)
-            } catch (_: Exception) {
-                String.format(Locale.US, "%.4f, %.4f", lat, lng)
-            }
-        }
+    // Classifications
+    val nStatus = remember(dispN) { SoilNutrientEvaluator.classifyN(dispN) }
+    val pStatus = remember(dispP) { SoilNutrientEvaluator.classifyP(dispP) }
+    val kStatus = remember(dispK) { SoilNutrientEvaluator.classifyK(dispK) }
+
+    val (nColor, nLabel) = when (nStatus) {
+        NutrientStatus.LOW -> PrimeLowYellow to AppStrings.get("low", currentLang)
+        NutrientStatus.OPTIMAL -> PrimeOptimalGreen to AppStrings.get("optimal", currentLang)
+        NutrientStatus.HIGH -> PrimeHighRed to AppStrings.get("high", currentLang)
+    }
+    val (pColor, pLabel) = when (pStatus) {
+        NutrientStatus.LOW -> PrimeLowYellow to AppStrings.get("low", currentLang)
+        NutrientStatus.OPTIMAL -> PrimeOptimalGreen to AppStrings.get("optimal", currentLang)
+        NutrientStatus.HIGH -> PrimeHighRed to AppStrings.get("high", currentLang)
+    }
+    val (kColor, kLabel) = when (kStatus) {
+        NutrientStatus.LOW -> PrimeLowYellow to AppStrings.get("low", currentLang)
+        NutrientStatus.OPTIMAL -> PrimeOptimalGreen to AppStrings.get("optimal", currentLang)
+        NutrientStatus.HIGH -> PrimeHighRed to AppStrings.get("high", currentLang)
+    }
+
+    val resolvedLocation = if (liveData.location.city.isNotBlank() && liveData.location.city != "Loading...") {
+        "${liveData.location.barangay}, ${liveData.location.city}"
+    } else {
+        "Brgy. Libertad Road, Bansud, Oriental Mindoro"
+    }
+
+    if (activeLogCategory != null) {
+        AnalyticsLogModal(
+            category = activeLogCategory!!,
+            logs = historyLogs,
+            onDismiss = { activeLogCategory = null }
+        )
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .background(bgColor)
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(top = 16.dp, bottom = 80.dp)
+            .background(PrimeBgScreen)
+            .padding(horizontal = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(top = 10.dp, bottom = 84.dp)
     ) {
-        // Device Location Section (Barangay & City only)
+        // Page Heading
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cardColor),
-                shape = RoundedCornerShape(12.dp),
+            Row(
+                modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = PrimeGreenPale,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Sensors,
+                            contentDescription = null,
+                            tint = PrimeGreen,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Column {
+                    Text(
+                        text = AppStrings.get("monitoring_title", currentLang),
+                        color = PrimeGreenDark,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = CenturyGothicFontFamily,
+                        letterSpacing = 0.5.sp
+                    )
+                    Text(
+                        text = "Detailed soil, water quality & irrigation hardware telemetry",
+                        color = PrimeTextMedium,
+                        fontSize = 11.5.sp
+                    )
+                }
+            }
+        }
+
+        // Calendar Date Synchronization Header Banner
+        item {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (isLive) PrimeGreenPale.copy(alpha = 0.6f) else PrimeGoldPale.copy(alpha = 0.6f),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    if (isLive) PrimeGreen.copy(alpha = 0.25f) else PrimeGoldDark.copy(alpha = 0.35f)
+                ),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.LocationOn,
-                        contentDescription = "Device Location",
-                        tint = neonGreen,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = "Device Location",
-                            color = Color.LightGray,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = if (isLive) Icons.Filled.Today else Icons.Filled.CalendarMonth,
+                            contentDescription = null,
+                            tint = if (isLive) PrimeGreenDark else PrimeGoldDark,
+                            modifier = Modifier.size(16.dp)
                         )
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = resolvedLocation,
-                            color = Color.White,
-                            fontSize = 15.sp,
+                            text = if (isLive) "Viewing Today: $selectedDateDisplay" else "Viewing Date: $selectedDateDisplay",
+                            color = PrimeTextDark,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
-                }
-            }
-        }
 
-        // NPK Section (Low = Yellow, Optimal = Green, High = Red)
-        item {
-            SectionTitle("Soil Nutrients (NPK)")
-            Card(colors = CardDefaults.cardColors(containerColor = cardColor), modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    CircularDial(
-                        title = "Nitrogen",
-                        subtitle = nLabel,
-                        value = data.npk.nitrogen.toFloat(),
-                        max = 100f,
-                        unit = "mg/kg",
-                        color = nColor,
-                        subtitleColor = nColor
-                    )
-                    CircularDial(
-                        title = "Phosphorus",
-                        subtitle = pLabel,
-                        value = data.npk.phosphorus.toFloat(),
-                        max = 50f,
-                        unit = "mg/kg",
-                        color = pColor,
-                        subtitleColor = pColor
-                    )
-                    CircularDial(
-                        title = "Potassium",
-                        subtitle = kLabel,
-                        value = data.npk.potassium.toFloat(),
-                        max = 150f,
-                        unit = "mg/kg",
-                        color = kColor,
-                        subtitleColor = kColor
-                    )
-                }
-            }
-        }
-
-        // Water Quality Section
-        item {
-            SectionTitle("Water Quality")
-            Card(colors = CardDefaults.cardColors(containerColor = cardColor), modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        CircularDial(
-                            title = "Temp",
-                            value = data.waterQuality.temperature.toFloat(),
-                            max = 50f,
-                            unit = "°C",
-                            color = Color(0xFFEF5350)
-                        )
-                        CircularDial(
-                            title = "Turbidity",
-                            value = data.waterQuality.turbidity.toFloat(),
-                            max = 500f,
-                            unit = "NTU",
-                            color = neonBlue,
-                            displayValue = if (data.waterQuality.turbidity >= 500.0) "500+" else data.waterQuality.turbidity.toInt().toString()
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = if (isLive) PrimeOptimalGreen.copy(alpha = 0.18f) else PrimeGoldDark.copy(alpha = 0.18f)
+                    ) {
+                        Text(
+                            text = if (isLive) "LIVE FEED" else "HISTORICAL",
+                            color = if (isLive) PrimeOptimalGreen else PrimeGoldDark,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
+                }
+            }
+        }
 
-                    // pH Linear Gauge (formatted to 2 decimal places)
-                    val formattedPh = String.format(Locale.US, "%.2f", data.waterQuality.pH)
-                    val phProgress = (data.waterQuality.pH / 14.0).toFloat().coerceIn(0f, 1f)
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                        Text("pH Level: $formattedPh", color = Color.White, fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        LinearProgressIndicator(
-                            progress = { phProgress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(12.dp),
-                            color = neonGreen,
-                            trackColor = Color.DarkGray,
-                            strokeCap = StrokeCap.Round
+        // Empty state when viewing a historical date that has no recorded readings
+        if (!isTodaySelected && !hasHistoricalData) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = PrimeCardWhite),
+                    shape = RoundedCornerShape(14.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(26.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = PrimeGoldPale,
+                            modifier = Modifier.size(54.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.EventBusy,
+                                    contentDescription = null,
+                                    tint = PrimeGoldDark,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "No monitoring data recorded for this date.",
+                            color = PrimeTextDark,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
                         )
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("0 (Acidic)", color = Color.Gray, fontSize = 10.sp)
-                            Text("7 (Neutral)", color = Color.Gray, fontSize = 10.sp)
-                            Text("14 (Alkaline)", color = Color.Gray, fontSize = 10.sp)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Historical sensor logs are recorded during hardware telemetry sessions. Select another date from the Dashboard calendar or switch back to today's live telemetry.",
+                            color = PrimeTextMedium,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 17.sp,
+                            modifier = Modifier.padding(horizontal = 10.dp)
+                        )
+                        if (onSelectCalendar != null) {
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(
+                                onClick = { onSelectCalendar(Calendar.getInstance()) },
+                                colors = ButtonDefaults.buttonColors(containerColor = PrimeGreen),
+                                shape = RoundedCornerShape(20.dp),
+                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Today,
+                                    contentDescription = null,
+                                    tint = PrimeWhite,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Return to Live Today",
+                                    color = PrimeWhite,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Water Level Section
+        if (isTodaySelected || hasHistoricalData) {
+
+        // 1. Soil Nutrients (NPK) Section
         item {
-            SectionTitle("Irrigation Water Level")
-            Card(colors = CardDefaults.cardColors(containerColor = cardColor), modifier = Modifier.fillMaxWidth()) {
+            CollapsibleAnalyticsCard(
+                title = AppStrings.get("npk_title", currentLang),
+                icon = Icons.Filled.Grass,
+                isExpanded = npkExpanded,
+                onToggleExpand = { npkExpanded = !npkExpanded },
+                onViewLogs = { activeLogCategory = LogCategory.NPK },
+                timestamp = timestamp,
+                isLive = isLive
+            ) {
                 Row(
                     modifier = Modifier
-                        .padding(16.dp)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    CompactNutrientDial(
+                        title = AppStrings.get("nitrogen", currentLang),
+                        value = dispN.toFloat(),
+                        max = 100f,
+                        unit = "mg/kg",
+                        statusLabel = nLabel,
+                        statusColor = nColor
+                    )
+                    CompactNutrientDial(
+                        title = AppStrings.get("phosphorus", currentLang),
+                        value = dispP.toFloat(),
+                        max = 50f,
+                        unit = "mg/kg",
+                        statusLabel = pLabel,
+                        statusColor = pColor
+                    )
+                    CompactNutrientDial(
+                        title = AppStrings.get("potassium", currentLang),
+                        value = dispK.toFloat(),
+                        max = 150f,
+                        unit = "mg/kg",
+                        statusLabel = kLabel,
+                        statusColor = kColor
+                    )
+                }
+            }
+        }
+
+        // 2. Water Quality Section
+        item {
+            CollapsibleAnalyticsCard(
+                title = AppStrings.get("water_quality_title", currentLang),
+                icon = Icons.Filled.Opacity,
+                isExpanded = waterQualityExpanded,
+                onToggleExpand = { waterQualityExpanded = !waterQualityExpanded },
+                onViewLogs = { activeLogCategory = LogCategory.WATER_QUALITY },
+                timestamp = timestamp,
+                isLive = isLive
+            ) {
+                Column(
+                    modifier = Modifier.padding(top = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        val tempStatus = when {
+                            dispTemp < 20.0 -> AppStrings.get("cool", currentLang) to PrimeBlueSoft
+                            dispTemp in 20.0..32.0 -> AppStrings.get("optimal", currentLang) to PrimeOptimalGreen
+                            else -> AppStrings.get("warm", currentLang) to PrimeHighRed
+                        }
+                        CompactNutrientDial(
+                            title = AppStrings.get("water_temp", currentLang),
+                            value = dispTemp.toFloat(),
+                            max = 50f,
+                            unit = "°C",
+                            statusLabel = tempStatus.first,
+                            statusColor = tempStatus.second,
+                            displayValue = String.format(Locale.US, "%.1f", dispTemp)
+                        )
+
+                        val turbStatus = when {
+                            dispTurbidity <= 50.0 -> AppStrings.get("clear", currentLang) to PrimeOptimalGreen
+                            dispTurbidity in 51.0..250.0 -> AppStrings.get("moderate", currentLang) to PrimeLowYellow
+                            else -> AppStrings.get("turbid", currentLang) to PrimeHighRed
+                        }
+                        CompactNutrientDial(
+                            title = AppStrings.get("turbidity", currentLang),
+                            value = dispTurbidity.toFloat(),
+                            max = 500f,
+                            unit = "NTU",
+                            statusLabel = turbStatus.first,
+                            statusColor = turbStatus.second,
+                            displayValue = if (dispTurbidity >= 500.0) "500+" else dispTurbidity.toInt().toString()
+                        )
+                    }
+
+                    // Compact pH Linear Gauge
+                    val formattedPh = String.format(Locale.US, "%.2f", dispPh)
+                    val phProgress = (dispPh / 14.0).toFloat().coerceIn(0f, 1f)
+                    val (phLabel, phColor) = when {
+                        dispPh < 6.0 -> AppStrings.get("acidic", currentLang) to Color(0xFFD97706)
+                        dispPh in 6.0..7.5 -> AppStrings.get("neutral", currentLang) to PrimeOptimalGreen
+                        else -> AppStrings.get("alkaline", currentLang) to Color(0xFF2563EB)
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(PrimeBgLight)
+                            .padding(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                AppStrings.get("ph_level", currentLang),
+                                color = PrimeTextDark,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.5.sp
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = phColor
+                            ) {
+                                Text(
+                                    "pH $formattedPh • $phLabel",
+                                    color = PrimeWhite,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        LinearProgressIndicator(
+                            progress = { phProgress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = phColor,
+                            trackColor = PrimeDivider,
+                            strokeCap = StrokeCap.Round
+                        )
+
+                        Spacer(modifier = Modifier.height(3.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("0 (Acidic)", color = PrimeTextLight, fontSize = 9.5.sp)
+                            Text("7 (Neutral)", color = PrimeGreenDark, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
+                            Text("14 (Alkaline)", color = PrimeTextLight, fontSize = 9.5.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Irrigation Water Level Section
+        item {
+            CollapsibleAnalyticsCard(
+                title = AppStrings.get("irrigation_title", currentLang),
+                icon = Icons.Filled.Water,
+                isExpanded = waterLevelExpanded,
+                onToggleExpand = { waterLevelExpanded = !waterLevelExpanded },
+                onViewLogs = { activeLogCategory = LogCategory.WATER_LEVEL },
+                timestamp = timestamp,
+                isLive = isLive
+            ) {
+                val isSensorError = dispWaterDist >= 999.0 || dispWaterDist <= 0.0 ||
+                        dispWaterStatus.contains("ERROR", ignoreCase = true)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
                     horizontalArrangement = Arrangement.SpaceAround,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    WaterTankIndicator(distanceCm = data.waterLevel.distance.toFloat(), maxDepthCm = 100f)
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Status", color = Color.LightGray, fontSize = 14.sp)
-                        Text(data.waterLevel.status, color = neonBlue, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("Distance", color = Color.LightGray, fontSize = 14.sp)
-                        Text("${data.waterLevel.distance} cm", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    WaterTankIndicator(
+                        distanceCm = dispWaterDist.toFloat(),
+                        maxDepthCm = 100f,
+                        isError = isSensorError
+                    )
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        val (statusText, statusBg, statusFg) = when {
+                            isSensorError -> Triple(AppStrings.get("sensor_error", currentLang), PrimeErrorRed.copy(alpha = 0.12f), PrimeErrorRed)
+                            dispWaterStatus.contains("Offline", true) -> Triple("Offline", PrimeGoldDark.copy(alpha = 0.15f), PrimeGoldDark)
+                            else -> Triple("Online", PrimeGreenPale, PrimeGreenDark)
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(5.dp),
+                            color = statusBg
+                        ) {
+                            Text(
+                                text = "Status: $statusText",
+                                color = statusFg,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+
+                        if (isSensorError) {
+                            Text(
+                                text = AppStrings.get("invalid_reading", currentLang),
+                                color = PrimeErrorRed,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = AppStrings.get("sensor_error_desc", currentLang),
+                                color = PrimeTextLight,
+                                fontSize = 9.5.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 6.dp)
+                            )
+                        } else {
+                            Text(
+                                text = String.format(Locale.US, "%.1f cm", dispWaterDist),
+                                color = PrimeTextDark,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                text = AppStrings.get("distance_to_water", currentLang),
+                                color = PrimeTextLight,
+                                fontSize = 10.sp
+                            )
+                        }
                     }
+                }
+            }
+        }
+    }
+
+        // 4. Hardware Deployment Map
+        item {
+            FarmerLeafletMap(
+                latitude = liveData.location.latitude,
+                longitude = liveData.location.longitude,
+                locationName = resolvedLocation,
+                deviceId = "PrimeNode1"
+            )
+        }
+    }
+}
+
+enum class LogCategory {
+    NPK,
+    WATER_QUALITY,
+    WATER_LEVEL
+}
+
+@Composable
+fun CollapsibleAnalyticsCard(
+    title: String,
+    icon: ImageVector,
+    isExpanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onViewLogs: (() -> Unit)? = null,
+    timestamp: String,
+    isLive: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = PrimeCardWhite),
+        shape = RoundedCornerShape(14.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggleExpand() },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = PrimeGreenPale,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(icon, contentDescription = null, tint = PrimeGreen, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = title,
+                                color = PrimeGreenDark,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = CenturyGothicFontFamily
+                            )
+                            if (isLive) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = PrimeOptimalGreen.copy(alpha = 0.15f)
+                                ) {
+                                    Text(
+                                        text = "LIVE",
+                                        color = PrimeOptimalGreen,
+                                        fontSize = 8.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                    )
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = PrimeGoldDark.copy(alpha = 0.15f)
+                                ) {
+                                    Text(
+                                        text = "HISTORICAL",
+                                        color = PrimeGoldDark,
+                                        fontSize = 8.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = timestamp,
+                            color = PrimeTextLight,
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onViewLogs != null) {
+                        Text(
+                            text = "View Logs",
+                            color = PrimeGreen,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clickable { onViewLogs() }
+                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                        )
+                    }
+                    val rotation by animateFloatAsState(targetValue = if (isExpanded) 180f else 0f, label = "arrow")
+                    Icon(
+                        imageVector = Icons.Filled.ExpandMore,
+                        contentDescription = "Toggle",
+                        tint = PrimeTextLight,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .rotate(rotation)
+                    )
+                }
+            }
+
+            AnimatedVisibility(
+                visible = isExpanded,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column(modifier = Modifier.padding(top = 10.dp)) {
+                    HorizontalDivider(color = PrimeGreenPale, thickness = 1.dp)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    content()
                 }
             }
         }
@@ -342,76 +715,221 @@ fun MonitoringScreen(viewModel: SensorViewModel) {
 }
 
 @Composable
-fun SectionTitle(title: String) {
-    Text(title, color = Color.LightGray, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-    Spacer(modifier = Modifier.height(8.dp))
-}
-
-@Composable
-fun CircularDial(
+fun CompactNutrientDial(
     title: String,
     value: Float,
     max: Float,
     unit: String,
-    color: Color,
-    subtitle: String? = null,
-    subtitleColor: Color = Color.LightGray,
-    displayValue: String = value.toInt().toString()
+    statusLabel: String,
+    statusColor: Color,
+    displayValue: String? = null
 ) {
     val progress = (value / max).coerceIn(0f, 1f)
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(80.dp)) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(76.dp)
+        ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
+                val strokeWidth = 7.dp.toPx()
                 drawArc(
-                    color = Color.DarkGray,
+                    color = Color(0xFFE8ECE8),
                     startAngle = 135f,
                     sweepAngle = 270f,
                     useCenter = false,
-                    style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                 )
                 drawArc(
-                    color = color,
+                    color = statusColor,
                     startAngle = 135f,
                     sweepAngle = 270f * progress,
                     useCenter = false,
-                    style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                 )
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(text = displayValue, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text(text = unit, color = Color.Gray, fontSize = 10.sp)
+                Text(
+                    text = displayValue ?: value.toInt().toString(),
+                    color = PrimeTextDark,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontFamily = CenturyGothicFontFamily
+                )
+                Text(
+                    text = unit,
+                    color = PrimeTextLight,
+                    fontSize = 8.5.sp,
+                    fontWeight = FontWeight.Medium
+                )
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(title, color = Color.LightGray, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        if (subtitle != null) {
-            Text(text = subtitle, color = subtitleColor, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(
+            text = title,
+            color = PrimeTextDark,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Surface(
+            shape = RoundedCornerShape(4.dp),
+            color = statusColor.copy(alpha = 0.14f)
+        ) {
+            Text(
+                text = statusLabel,
+                color = statusColor,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            )
         }
     }
 }
 
 @Composable
-fun WaterTankIndicator(distanceCm: Float, maxDepthCm: Float) {
-    val fillPercentage = (1f - (distanceCm / maxDepthCm)).coerceIn(0f, 1f)
-
+fun WaterTankIndicator(
+    distanceCm: Float,
+    maxDepthCm: Float,
+    isError: Boolean = false
+) {
+    val fillPercentage = if (isError) 0f else (1f - (distanceCm / maxDepthCm)).coerceIn(0f, 1f)
     Box(
         modifier = Modifier
-            .width(60.dp)
-            .height(120.dp)
-            .background(Color.DarkGray, RoundedCornerShape(8.dp)),
+            .width(54.dp)
+            .height(100.dp)
+            .background(Color(0xFFE8ECE8), RoundedCornerShape(10.dp)),
         contentAlignment = Alignment.BottomCenter
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(fillPercentage)
-                .background(Color(0xFF42A5F5), RoundedCornerShape(bottomStart = 8.dp, bottomEnd = 8.dp))
-        )
-        Text(
-            "${(fillPercentage * 100).toInt()}%",
-            color = Color.White,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
+        if (!isError) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(fillPercentage)
+                    .background(
+                        PrimeBlueSoft,
+                        RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp)
+                    )
+            )
+            Text(
+                "${(fillPercentage * 100).toInt()}%",
+                color = if (fillPercentage > 0.35f) Color.White else PrimeTextDark,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 6.dp)
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Filled.ErrorOutline,
+                contentDescription = null,
+                tint = PrimeErrorRed,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(24.dp)
+            )
+        }
     }
+}
+
+@Composable
+fun AnalyticsLogModal(
+    category: LogCategory,
+    logs: List<HourlyAverage>,
+    onDismiss: () -> Unit
+) {
+    val title = when (category) {
+        LogCategory.NPK -> "Soil Nutrients (NPK) Logs"
+        LogCategory.WATER_QUALITY -> "Water Quality Logs"
+        LogCategory.WATER_LEVEL -> "Water Level Logs"
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    color = PrimeGreenDark,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = CenturyGothicFontFamily
+                )
+                IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
+                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = PrimeTextLight)
+                }
+            }
+        },
+        text = {
+            if (logs.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("No telemetry logs recorded yet.", color = PrimeTextLight, fontSize = 12.sp)
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 350.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(logs.size) { index ->
+                        val log = logs[index]
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = PrimeGreenPale.copy(alpha = 0.4f)),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = if (log.time.isNotBlank()) "${log.date} ${log.time}" else log.timeframe,
+                                    color = PrimeGreenDark,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                when (category) {
+                                    LogCategory.NPK -> {
+                                        Text(
+                                            "N: ${log.avgN.toInt()} mg/kg  |  P: ${log.avgP.toInt()} mg/kg  |  K: ${log.avgK.toInt()} mg/kg",
+                                            color = PrimeTextDark,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                    LogCategory.WATER_QUALITY -> {
+                                        Text(
+                                            "Temp: ${String.format(Locale.US, "%.1f", log.avgTemp)}°C  |  pH: ${String.format(Locale.US, "%.1f", log.avgPh)}  |  Turbidity: ${log.avgTurbidity.toInt()} NTU",
+                                            color = PrimeTextDark,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                    LogCategory.WATER_LEVEL -> {
+                                        Text(
+                                            "Distance: ${String.format(Locale.US, "%.1f", log.avgWaterLvl)} cm",
+                                            color = PrimeTextDark,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", color = PrimeGreen, fontWeight = FontWeight.Bold)
+            }
+        },
+        containerColor = PrimeCardWhite,
+        shape = RoundedCornerShape(16.dp)
+    )
 }

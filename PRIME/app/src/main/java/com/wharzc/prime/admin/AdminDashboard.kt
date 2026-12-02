@@ -1,162 +1,187 @@
 package com.wharzc.prime.admin
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Logout
-import androidx.compose.material.icons.filled.People
-import androidx.compose.material3.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.google.firebase.auth.FirebaseAuth
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.wharzc.prime.theme.PrimeBgScreen
+import com.wharzc.prime.viewmodel.AdminViewModel
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AdminDashboard(onLogout: () -> Unit) {
-    var selectedTab by remember { mutableIntStateOf(0) }
+fun AdminDashboard(
+    viewModel: AdminViewModel = viewModel(),
+    onLogout: () -> Unit
+) {
+    // 0: Dashboard, 1: Farmers, 2: Monitoring, 3: Maintenance, 4: Profile
+    var selectedTab by remember { mutableIntStateOf(AdminNavTab.DASHBOARD.index) }
 
-    val bgColor = Color(0xFF195532)
-    val cardColor = Color(0xFF2A5339)
-    val neonGreen = Color(0xFF00FFCC)
+    // Cross-module navigation state
+    var selectedFarmerId by remember { mutableStateOf<String?>(null) }
+    var selectedDeviceId by remember { mutableStateOf<String?>(null) }
+    var monitoringPreselectedNode by remember { mutableStateOf<String?>(null) }
+    var moreRoute by remember { mutableStateOf(AdminMoreRoute.HUB) }
+    var selectedAdminDate by remember {
+        mutableStateOf(
+            SimpleDateFormat("MM/dd/yyyy", Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("Asia/Manila")
+            }.format(Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Manila")).time)
+        )
+    }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("PRIME Admin Portal", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                        Text("System Control Center", color = neonGreen, fontSize = 14.sp)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = bgColor)
-            )
-        },
-        bottomBar = {
-            NavigationBar(containerColor = cardColor) {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Filled.People, contentDescription = "Users") },
-                    label = { Text("Users") },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = bgColor,
-                        selectedTextColor = neonGreen,
-                        indicatorColor = neonGreen,
-                        unselectedIconColor = Color.LightGray,
-                        unselectedTextColor = Color.LightGray
-                    )
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Filled.Info, contentDescription = "About & Logout") },
-                    label = { Text("About") },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = bgColor,
-                        selectedTextColor = neonGreen,
-                        indicatorColor = neonGreen,
-                        unselectedIconColor = Color.LightGray,
-                        unselectedTextColor = Color.LightGray
-                    )
-                )
+    // Header Alert Center state
+    var showAlertsModal by remember { mutableStateOf(false) }
+    val alerts by viewModel.alerts.collectAsState()
+    val readAlertIds by viewModel.readAlertIds.collectAsState()
+    val unreadCount = remember(alerts, readAlertIds) {
+        alerts.count { it.id !in readAlertIds }
+    }
+
+    // Handle Android Back button cleanly within Admin sub-pages
+    BackHandler(
+        enabled = selectedFarmerId != null ||
+            selectedDeviceId != null ||
+            (selectedTab == AdminNavTab.PROFILE.index && moreRoute != AdminMoreRoute.HUB) ||
+            selectedTab != AdminNavTab.DASHBOARD.index
+    ) {
+        when {
+            selectedFarmerId != null -> {
+                selectedFarmerId = null
             }
-        }
-    ) { padding ->
-        Box(modifier = Modifier.padding(padding)) {
-            when (selectedTab) {
-                0 -> AdminUsersScreen()
-                1 -> AdminAboutScreen(onLogout = onLogout)
+            selectedTab == AdminNavTab.MAINTENANCE.index && selectedDeviceId != null -> {
+                selectedDeviceId = null
+            }
+            selectedTab == AdminNavTab.PROFILE.index && moreRoute != AdminMoreRoute.HUB -> {
+                moreRoute = AdminMoreRoute.HUB
+            }
+            else -> {
+                selectedTab = AdminNavTab.DASHBOARD.index
             }
         }
     }
-}
 
-@Composable
-fun AdminAboutScreen(onLogout: () -> Unit) {
-    val bgColor = Color(0xFF195532)
-    val cardColor = Color(0xFF356948)
-    val lightGreenText = Color(0xFF67C27B)
+    fun openMonitoringForNode(nodeId: String) {
+        monitoringPreselectedNode = nodeId
+        selectedTab = AdminNavTab.MONITORING.index
+    }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(bgColor)
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = "About PRIME Admin",
-            color = Color.White,
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold
+    fun openDeviceDetails(nodeId: String) {
+        selectedDeviceId = nodeId
+        selectedTab = AdminNavTab.MAINTENANCE.index
+    }
+
+    fun openFarmerDetails(farmerId: String) {
+        selectedFarmerId = farmerId
+        moreRoute = AdminMoreRoute.HUB
+        selectedTab = AdminNavTab.PROFILE.index
+    }
+
+    if (showAlertsModal) {
+        AdminNotificationCenterModal(
+            alerts = alerts,
+            readIds = readAlertIds,
+            onMarkAllRead = { viewModel.markAllAlertsRead() },
+            onMarkRead = { viewModel.markAlertRead(it) },
+            onInspectNodeMonitoring = { nodeId -> openMonitoringForNode(nodeId) },
+            onInspectDevice = { nodeId -> openDeviceDetails(nodeId) },
+            onDismiss = { showAlertsModal = false }
         )
-        Text(
-            text = "System Information & Controls",
-            color = lightGreenText,
-            fontSize = 13.sp,
-            modifier = Modifier.padding(bottom = 24.dp)
-        )
+    }
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = cardColor),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
+    Scaffold(
+        topBar = {
+            AdminTopHeader(
+                unreadAlertsCount = unreadCount,
+                onOpenNotifications = { showAlertsModal = !showAlertsModal }
+            )
+        },
+        bottomBar = {
+            AdminBottomNavBar(
+                selectedTabIndex = selectedTab,
+                onSelectTab = { newIndex ->
+                    if (newIndex == AdminNavTab.PROFILE.index) {
+                        moreRoute = AdminMoreRoute.HUB
+                        selectedFarmerId = null
+                    } else {
+                        selectedFarmerId = null
+                    }
+                    if (newIndex == AdminNavTab.MAINTENANCE.index && selectedTab == AdminNavTab.MAINTENANCE.index) {
+                        selectedDeviceId = null
+                    }
+                    selectedTab = newIndex
+                }
+            )
+        }
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .background(PrimeBgScreen)
         ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "Palay Resource and Irrigation Monitoring for Fertilizer Efficiency",
-                    color = lightGreenText,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(text = "Developers:", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text(
-                    text = "• Reshallyn D. Mortel\n• Silwen Dellova Galos\n• Jefferson Naquita\n• Cecille Ariane Dela Peña",
-                    color = Color.LightGray,
-                    fontSize = 13.sp
+            when (selectedTab) {
+                AdminNavTab.DASHBOARD.index -> AdminHomeScreen(
+                    viewModel = viewModel,
+                    onNavigateTab = { tab ->
+                        if (tab == AdminNavTab.PROFILE.index) {
+                            moreRoute = AdminMoreRoute.HUB
+                            selectedFarmerId = null
+                        }
+                        selectedTab = tab
+                    },
+                    onOpenDeviceDetails = { nodeId -> openDeviceDetails(nodeId) },
+                    onOpenSchedules = {
+                        moreRoute = AdminMoreRoute.SCHEDULES_ALERTS
+                        selectedTab = AdminNavTab.PROFILE.index
+                    },
+                    selectedDateStr = selectedAdminDate,
+                    onSelectDate = { selectedAdminDate = it },
+                    onOpenAlertsModal = { showAlertsModal = true }
                 )
 
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(text = "Consultant:", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text(text = "• AphelioS", color = Color.LightGray, fontSize = 13.sp)
+                AdminNavTab.MAP.index -> AdminMapScreen(
+                    viewModel = viewModel,
+                    onOpenDeviceDetails = { nodeId -> openDeviceDetails(nodeId) },
+                    onOpenFarmerDetails = { fid -> openFarmerDetails(fid) }
+                )
+
+                AdminNavTab.MONITORING.index -> AdminMonitoringScreen(
+                    viewModel = viewModel,
+                    preselectedNodeId = monitoringPreselectedNode,
+                    onClearPreselectedNode = { monitoringPreselectedNode = null },
+                    onOpenFarmerDetails = { fid -> openFarmerDetails(fid) },
+                    selectedDateStr = selectedAdminDate,
+                    onSelectDate = { selectedAdminDate = it }
+                )
+
+                AdminNavTab.MAINTENANCE.index -> AdminMaintenanceScreen(
+                    viewModel = viewModel,
+                    selectedDeviceId = selectedDeviceId,
+                    onClearSelectedDevice = { selectedDeviceId = null },
+                    onOpenDeviceDetails = { nodeId -> openDeviceDetails(nodeId) },
+                    onOpenMonitoringForNode = { nodeId -> openMonitoringForNode(nodeId) }
+                )
+
+                AdminNavTab.PROFILE.index -> AdminMoreScreen(
+                    viewModel = viewModel,
+                    currentRoute = moreRoute,
+                    onNavigateRoute = { route -> moreRoute = route },
+                    onOpenMonitoringForNode = { nodeId -> openMonitoringForNode(nodeId) },
+                    onOpenDeviceDetails = { nodeId -> openDeviceDetails(nodeId) },
+                    selectedFarmerId = selectedFarmerId,
+                    onSelectFarmer = { farmerId -> selectedFarmerId = farmerId },
+                    selectedDateStr = selectedAdminDate,
+                    onSelectDate = { selectedAdminDate = it },
+                    onLogout = onLogout
+                )
             }
         }
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        Button(
-            onClick = {
-                FirebaseAuth.getInstance().signOut()
-                onLogout()
-            },
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(8.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Logout,
-                contentDescription = "Sign Out",
-                modifier = Modifier.size(20.dp),
-                tint = Color.White
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Sign Out", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
     }
 }

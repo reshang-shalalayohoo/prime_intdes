@@ -1,5 +1,6 @@
 package com.wharzc.prime
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -9,6 +10,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.firebase.FirebaseApp
+import com.wharzc.prime.model.AppLanguage
+import com.wharzc.prime.model.LanguageState
 import com.wharzc.prime.navigation.AppNavigation
 import com.wharzc.prime.theme.PRIMETheme
 import com.wharzc.prime.viewmodel.AdminViewModel
@@ -20,6 +23,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         FirebaseApp.initializeApp(this)
+
+        // Restore persisted language selection (defaults to English)
+        val langCode = getSharedPreferences("prime_settings", Context.MODE_PRIVATE)
+            .getString("app_language", AppLanguage.ENGLISH.code)
+        LanguageState.currentLanguage.value = if (langCode == AppLanguage.TAGALOG.code) {
+            AppLanguage.TAGALOG
+        } else {
+            AppLanguage.ENGLISH
+        }
 
         setContent {
             PRIMETheme {

@@ -1,32 +1,33 @@
 package com.wharzc.prime.auth
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.wharzc.prime.viewmodel.AuthViewModel
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.foundation.Image
-import androidx.compose.ui.res.painterResource
 import com.wharzc.prime.R
+import com.wharzc.prime.theme.*
+import com.wharzc.prime.viewmodel.AuthViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SignUpScreen(
     viewModel: AuthViewModel,
@@ -42,219 +43,260 @@ fun SignUpScreen(
     var confirmPasswordVisible by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    val bgColor = Color(0xFF195532)
-    val cardColor = Color(0xFF356948)
-    val buttonColor = Color(0xFF22A349)
-    val lightGreenText = Color(0xFF67C27B)
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Preserved Green Abstract Wave Background
+        Image(
+            painter = painterResource(id = R.drawable.auth_wave_bg),
+            contentDescription = "Wave Background",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(bgColor)
-            .padding(horizontal = 24.dp)
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Spacer(modifier = Modifier.height(48.dp))
-
-        Surface(
-            modifier = Modifier.size(72.dp),
-            shape = RoundedCornerShape(12.dp),
-            color = Color.White
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Transparent PRIME logo
             Image(
                 painter = painterResource(id = R.drawable.prime_logo),
                 contentDescription = "PRIME Logo",
-                modifier = Modifier.padding(8.dp)
+                modifier = Modifier
+                    .size(125.dp)
+                    .padding(4.dp)
             )
-        }
 
-        Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-        Text(
-            text = "PRIME",
-            color = Color.White,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "Farmer Registration",
-            color = lightGreenText,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(bottom = 32.dp)
-        )
+            Text(
+                text = "PRIME",
+                color = PrimeGreen,
+                fontFamily = CenturyGothicFontFamily,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.5.sp
+            )
 
-        Card(
-            colors = CardDefaults.cardColors(containerColor = cardColor),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Text(
+                text = "Palay Resource & Irrigation Monitoring Efficiency",
+                color = PrimeGreen,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 2.dp, bottom = 20.dp)
+            )
+
+            Card(
+                colors = CardDefaults.cardColors(containerColor = PrimeCardWhite),
+                shape = RoundedCornerShape(22.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = "Sign Up",
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(bottom = 24.dp)
-                )
-
-                OutlinedTextField(
-                    value = fullName,
-                    onValueChange = {
-                        fullName = it
-                        errorMessage = null
-                    },
-                    label = { Text("Full Name", color = Color.LightGray, fontSize = 14.sp) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = buttonColor,
-                        unfocusedBorderColor = Color.Gray, // or lightGreenText depending on the field
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        cursorColor = buttonColor
-                    ),
-                    singleLine = true,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = {
-                        email = it
-                        errorMessage = null
-                    },
-                    label = { Text("Email Address", color = Color.LightGray, fontSize = 14.sp) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = buttonColor,
-                        unfocusedBorderColor = Color.Gray, // or lightGreenText depending on the field
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        cursorColor = buttonColor
-                    ),
-                    singleLine = true,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = {
-                        password = it
-                        errorMessage = null
-                    },
-                    label = { Text("Password", color = Color.LightGray, fontSize = 14.sp) },
-                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        val image = if (passwordVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff
-                        IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                            Icon(imageVector = image, contentDescription = null, tint = Color.LightGray)
-                        }
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = buttonColor,
-                        unfocusedBorderColor = Color.Gray, // or lightGreenText depending on the field
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        cursorColor = buttonColor
-                    ),
-                    singleLine = true,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                OutlinedTextField(
-                    value = confirmPassword,
-                    onValueChange = {
-                        confirmPassword = it
-                        errorMessage = null
-                    },
-                    label = { Text("Confirm Password", color = Color.LightGray, fontSize = 14.sp) },
-                    visualTransformation = if (confirmPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        val image = if (confirmPasswordVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff
-                        IconButton(onClick = { confirmPasswordVisible = !confirmPasswordVisible }) {
-                            Icon(imageVector = image, contentDescription = null, tint = Color.LightGray)
-                        }
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = buttonColor,
-                        unfocusedBorderColor = Color.Gray, // or lightGreenText depending on the field
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        cursorColor = buttonColor
-                    ),
-                    singleLine = true,
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (errorMessage != null) {
-                    Text(
-                        text = errorMessage!!,
-                        color = Color(0xFFE57373),
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Button(
-                    onClick = {
-                        if (password != confirmPassword) {
-                            errorMessage = "Passwords do not match."
-                        } else {
-                            viewModel.signUpFarmer(
-                                fullName = fullName,
-                                email = email,
-                                pass = password,
-                                onNavigateFarmer = onNavigateFarmer,
-                                onError = { errorMessage = it }
-                            )
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = buttonColor),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(8.dp)
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.PersonAdd,
-                        contentDescription = "Sign Up",
-                        modifier = Modifier.size(20.dp),
-                        tint = Color.White
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Register", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                }
-
-                Spacer(modifier = Modifier.height(24.dp))
-                Divider(color = Color(0xFF2A5339), thickness = 1.dp)
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row {
-                    Text("Already have an account? ", color = Color.LightGray, fontSize = 14.sp)
                     Text(
-                        text = "Sign In",
-                        color = lightGreenText,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        modifier = Modifier.clickable { onNavigateBackToLogin() }
+                        text = "Sign Up",
+                        color = PrimeGreenDark,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold
                     )
+                    Text(
+                        text = "Join PRIME to optimize your harvest",
+                        color = PrimeTextLight,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 20.dp)
+                    )
+
+                    OutlinedTextField(
+                        value = fullName,
+                        onValueChange = {
+                            fullName = it
+                            errorMessage = null
+                        },
+                        label = { Text("Full Name") },
+                        leadingIcon = {
+                            Icon(Icons.Filled.Person, contentDescription = null, tint = PrimeGreen)
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PrimeGreen,
+                            unfocusedBorderColor = PrimeDivider,
+                            focusedTextColor = PrimeTextDark,
+                            unfocusedTextColor = PrimeTextDark,
+                            focusedLabelColor = PrimeGreen,
+                            cursorColor = PrimeGreen
+                        ),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    OutlinedTextField(
+                        value = email,
+                        onValueChange = {
+                            email = it
+                            errorMessage = null
+                        },
+                        label = { Text("Email Address") },
+                        leadingIcon = {
+                            Icon(Icons.Filled.Email, contentDescription = null, tint = PrimeGreen)
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PrimeGreen,
+                            unfocusedBorderColor = PrimeDivider,
+                            focusedTextColor = PrimeTextDark,
+                            unfocusedTextColor = PrimeTextDark,
+                            focusedLabelColor = PrimeGreen,
+                            cursorColor = PrimeGreen
+                        ),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = {
+                            password = it
+                            errorMessage = null
+                        },
+                        label = { Text("Password") },
+                        leadingIcon = {
+                            Icon(Icons.Filled.Lock, contentDescription = null, tint = PrimeGreen)
+                        },
+                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            val image = if (passwordVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff
+                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                Icon(imageVector = image, contentDescription = null, tint = PrimeTextLight)
+                            }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PrimeGreen,
+                            unfocusedBorderColor = PrimeDivider,
+                            focusedTextColor = PrimeTextDark,
+                            unfocusedTextColor = PrimeTextDark,
+                            focusedLabelColor = PrimeGreen,
+                            cursorColor = PrimeGreen
+                        ),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    OutlinedTextField(
+                        value = confirmPassword,
+                        onValueChange = {
+                            confirmPassword = it
+                            errorMessage = null
+                        },
+                        label = { Text("Confirm Password") },
+                        leadingIcon = {
+                            Icon(Icons.Filled.Lock, contentDescription = null, tint = PrimeGreen)
+                        },
+                        visualTransformation = if (confirmPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            val image = if (confirmPasswordVisible) Icons.Filled.Visibility else Icons.Filled.VisibilityOff
+                            IconButton(onClick = { confirmPasswordVisible = !confirmPasswordVisible }) {
+                                Icon(imageVector = image, contentDescription = null, tint = PrimeTextLight)
+                            }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = PrimeGreen,
+                            unfocusedBorderColor = PrimeDivider,
+                            focusedTextColor = PrimeTextDark,
+                            unfocusedTextColor = PrimeTextDark,
+                            focusedLabelColor = PrimeGreen,
+                            cursorColor = PrimeGreen
+                        ),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (errorMessage != null) {
+                        Text(
+                            text = errorMessage!!,
+                            color = PrimeErrorRed,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 10.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    // Register Button (WITHOUT icon beside text)
+                    Button(
+                        onClick = {
+                            if (password != confirmPassword) {
+                                errorMessage = "Passwords do not match."
+                            } else {
+                                viewModel.signUpFarmer(
+                                    fullName = fullName,
+                                    email = email,
+                                    pass = password,
+                                    onNavigateFarmer = onNavigateFarmer,
+                                    onError = { errorMessage = it }
+                                )
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = PrimeGreen),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp)
+                    ) {
+                        Text(
+                            text = "Register",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PrimeWhite
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HorizontalDivider(color = PrimeDivider)
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Already have an account? ", color = PrimeTextLight, fontSize = 13.sp)
+                        Text(
+                            text = "Sign In",
+                            color = PrimeGreenDark,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            modifier = Modifier.clickable { onNavigateBackToLogin() }
+                        )
+                    }
                 }
             }
+
+            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Copyright footer at bottom
+            Text(
+                text = "© 2026 PRIME. All Rights Reserved.",
+                color = PrimeWhite.copy(alpha = 0.85f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(bottom = 12.dp)
+            )
         }
-        Spacer(modifier = Modifier.height(48.dp))
     }
 }

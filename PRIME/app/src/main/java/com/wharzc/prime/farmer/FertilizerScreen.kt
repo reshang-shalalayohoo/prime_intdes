@@ -1,50 +1,42 @@
 package com.wharzc.prime.farmer
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wharzc.prime.data.FertilizerNotif
+import com.wharzc.prime.model.AppStrings
+import com.wharzc.prime.model.LanguageState
 import com.wharzc.prime.model.NutrientStatus
 import com.wharzc.prime.model.SoilNutrientEvaluator
+import com.wharzc.prime.model.SoilSeverity
+import com.wharzc.prime.theme.*
 import com.wharzc.prime.viewmodel.FertilizerViewModel
 import com.wharzc.prime.viewmodel.SensorViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
-
-fun isDateExpired(dateStr: String): Boolean {
-    val format = SimpleDateFormat("MM/dd/yyyy", Locale.US).apply { isLenient = false }
-    return try {
-        val parsedDate = format.parse(dateStr) ?: return false
-        val today = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.time
-        parsedDate.before(today)
-    } catch (e: Exception) {
-        false
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,40 +44,44 @@ fun FertilizerScreen(viewModel: SensorViewModel, fertViewModel: FertilizerViewMo
     val data by viewModel.sensorData.collectAsState()
     val notifications by fertViewModel.notifications.collectAsState()
     val analysis = remember(data.npk) { SoilNutrientEvaluator.evaluate(data.npk) }
+    val currentLang = LanguageState.currentLanguage.value
 
     val scrollState = rememberScrollState()
-
     var showAddModal by remember { mutableStateOf(false) }
     var notifToDelete by remember { mutableStateOf<FertilizerNotif?>(null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    val bgColor = Color(0xFF195532)
-    val cardColor = Color(0xFF2A5339)
-    val subCardColor = Color(0xFF1E402C)
-    val neonGreen = Color(0xFF00FFCC)
+    val todayDate = remember {
+        SimpleDateFormat("MMMM d, yyyy", Locale.US).format(Calendar.getInstance().time)
+    }
+
+    val farmLocation = if (data.location.city.isNotBlank() && data.location.city != "Loading...") {
+        "${data.location.barangay}, ${data.location.city}"
+    } else {
+        "Brgy. San Ildefonso, Bulacan"
+    }
 
     if (notifToDelete != null) {
         AlertDialog(
             onDismissRequest = { notifToDelete = null },
-            title = { Text("Delete Schedule", color = Color.White) },
-            text = { Text("Are you sure you want to delete this schedule?", color = Color.LightGray) },
-            containerColor = cardColor,
+            title = { Text("Delete Schedule", color = PrimeTextDark, fontWeight = FontWeight.Bold) },
+            text = { Text("Are you sure you want to delete this schedule?", color = PrimeTextMedium) },
+            containerColor = PrimeCardWhite,
+            shape = RoundedCornerShape(16.dp),
             confirmButton = {
                 TextButton(onClick = {
                     fertViewModel.deleteNotification(notifToDelete!!)
                     notifToDelete = null
-                }) { Text("Delete", color = Color(0xFFEF5350)) }
+                }) { Text("Delete", color = PrimeErrorRed, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { notifToDelete = null }) { Text("Cancel", color = neonGreen) }
+                TextButton(onClick = { notifToDelete = null }) { Text("Cancel", color = PrimeGreen) }
             }
         )
     }
 
     if (showAddModal) {
         AddNotificationModal(
-            cardColor = cardColor,
-            neonGreen = neonGreen,
             onDismiss = { showAddModal = false },
             onSave = { label, time, amPm, isRecurring, rule ->
                 val isDuplicate = notifications.any { it.time == time && it.amPm == amPm && it.dateOrRule == rule }
@@ -104,496 +100,452 @@ fun FertilizerScreen(viewModel: SensorViewModel, fertViewModel: FertilizerViewMo
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(bgColor)) {
+    Box(modifier = Modifier.fillMaxSize().background(PrimeBgScreen)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp)
-                .drawWithContent {
-                    drawContent()
-                    val scrollbarHeight = size.height * (size.height / (scrollState.maxValue + size.height))
-                    val scrollbarY = (scrollState.value.toFloat() / scrollState.maxValue) * (size.height - scrollbarHeight)
-                    if (scrollState.maxValue > 0) {
-                        drawRoundRect(
-                            color = neonGreen.copy(alpha = 0.6f),
-                            topLeft = Offset(size.width - 8.dp.toPx(), scrollbarY),
-                            size = Size(4.dp.toPx(), scrollbarHeight),
-                            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-                        )
-                    }
-                }
+                .padding(horizontal = 14.dp)
                 .verticalScroll(scrollState),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // LIVE FIELD ANALYSIS CARD
+            // ─── A. FERTILIZER RECOMMENDATION OVERVIEW ───
             Card(
-                colors = CardDefaults.cardColors(containerColor = cardColor),
+                colors = CardDefaults.cardColors(containerColor = PrimeCardWhite),
                 shape = RoundedCornerShape(14.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "LIVE FIELD ANALYSIS",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp
-                    )
-
-                    // Status Chips (N, P, K)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        NutrientPill(
-                            label = "N (${data.npk.nitrogen})",
-                            status = analysis.nStatus,
-                            modifier = Modifier.weight(1f)
-                        )
-                        NutrientPill(
-                            label = "P (${data.npk.phosphorus})",
-                            status = analysis.pStatus,
-                            modifier = Modifier.weight(1f)
-                        )
-                        NutrientPill(
-                            label = "K (${data.npk.potassium})",
-                            status = analysis.kStatus,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Eco, contentDescription = null, tint = PrimeGreen, modifier = Modifier.size(19.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = AppStrings.get("fert_overview_title", currentLang),
+                                color = PrimeGreenDark,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = CenturyGothicFontFamily,
+                                fontSize = 14.5.sp
+                            )
+                        }
 
-                    // Alert Headline & Urgency Window
-                    Surface(
-                        color = subCardColor,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = PrimeGreenPale
                         ) {
                             Text(
-                                text = "${analysis.severity.badge} ${analysis.severity.titlePrefix}: ${analysis.headline}",
-                                color = neonGreen,
+                                AppStrings.get("crop_stage", currentLang),
+                                color = PrimeGreenDark,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
-                            )
-                            Text(
-                                text = "Time to act: ${analysis.urgencyNote}",
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                             )
                         }
                     }
 
-                    // What's Happening in Plain Words
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "What's Happening in Your Field",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.LocationOn, contentDescription = null, tint = PrimeTextLight, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(farmLocation, color = PrimeTextDark, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.CalendarToday, contentDescription = null, tint = PrimeTextLight, modifier = Modifier.size(12.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(todayDate, color = PrimeTextLight, fontSize = 11.sp)
+                        }
+                    }
+
+                    // NPK Nutrient Status Chips
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        NutrientPill(label = "N: ${data.npk.nitrogen} mg/kg", status = analysis.nStatus, modifier = Modifier.weight(1f))
+                        NutrientPill(label = "P: ${data.npk.phosphorus} mg/kg", status = analysis.pStatus, modifier = Modifier.weight(1f))
+                        NutrientPill(label = "K: ${data.npk.potassium} mg/kg", status = analysis.kStatus, modifier = Modifier.weight(1f))
+                    }
+
+                    // Urgent condition headline banner
+                    Surface(
+                        color = PrimeBgLight,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = "${analysis.severity.badge} ${analysis.headline}",
+                                color = PrimeGreenDark,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Timing: ${analysis.urgencyNote}",
+                                color = PrimeTextMedium,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ─── B. RECOMMENDED FERTILIZER PRODUCTS ───
+            Card(
+                colors = CardDefaults.cardColors(containerColor = PrimeCardWhite),
+                shape = RoundedCornerShape(14.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        text = AppStrings.get("fert_recommended_products", currentLang),
+                        color = PrimeGreenDark,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = CenturyGothicFontFamily,
+                        fontSize = 14.sp
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FertilizerProductCard(
+                            name = AppStrings.get("urea_name", currentLang),
+                            nutrient = "46% Nitrogen (N)",
+                            quantityKg = analysis.weights.ureaKg,
+                            sacks = analysis.weights.ureaSacks50Kg(),
+                            timing = "Basal / Early Tillering & Panicle Initiation",
+                            reason = if (analysis.nStatus == NutrientStatus.LOW) "Low nitrogen limits tillering and panicle development." else "Nitrogen supply for grain formation."
                         )
+
+                        FertilizerProductCard(
+                            name = AppStrings.get("solophos_name", currentLang),
+                            nutrient = "18% Phosphorus (P₂O₅)",
+                            quantityKg = analysis.weights.solophosKg,
+                            sacks = analysis.weights.solophosSacks50Kg(),
+                            timing = "Basal Application (Upon Transplanting / Land Prep)",
+                            reason = if (analysis.pStatus == NutrientStatus.LOW) "Phosphorus deficiency restricts root growth and stooling." else "Optimal maintenance of root structure."
+                        )
+
+                        FertilizerProductCard(
+                            name = AppStrings.get("mop_name", currentLang),
+                            nutrient = "60% Potassium (K₂O)",
+                            quantityKg = analysis.weights.mopKg,
+                            sacks = analysis.weights.mopSacks50Kg(),
+                            timing = "Split application (Basal + Panicle Initiation)",
+                            reason = if (analysis.kStatus == NutrientStatus.LOW) "Potassium needed for grain weight and disease resistance." else "Maintains stem strength against lodging."
+                        )
+                    }
+                }
+            }
+
+            // ─── C. APPLICATION GUIDE ───
+            Card(
+                colors = CardDefaults.cardColors(containerColor = PrimeCardWhite),
+                shape = RoundedCornerShape(14.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Info, contentDescription = null, tint = PrimeGreen, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = analysis.whatIsHappening,
-                            color = Color.LightGray,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp
+                            text = AppStrings.get("application_guide", currentLang),
+                            color = PrimeGreenDark,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = CenturyGothicFontFamily,
+                            fontSize = 14.sp
                         )
                     }
 
-                    // High-Nutrient Countermeasure (when any nutrient is HIGH)
-                    if (analysis.countermeasureNote != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    GuideStepItem(number = "1", title = "What fertilizer to use:", desc = "Urea (46-0-0), Solophos (0-18-0), and Muriate of Potash (0-0-60).")
+                    GuideStepItem(number = "2", title = "How much to apply:", desc = "${analysis.weights.ureaKg.toInt()} kg Urea (${String.format(Locale.US, "%.1f", analysis.weights.ureaSacks50Kg())} sacks), ${analysis.weights.solophosKg.toInt()} kg Solophos, and ${analysis.weights.mopKg.toInt()} kg MOP per hectare.")
+                    GuideStepItem(number = "3", title = "When to apply:", desc = "Apply Phosphorus fully as basal. Split Nitrogen and Potassium between early tillering (14-21 DAT) and panicle initiation (40-45 DAT).")
+                    GuideStepItem(number = "4", title = "How to apply properly:", desc = "Ensure a shallow water depth (2-3 cm) before broadcasting. Avoid applying during heavy rain or noon heat.")
+                }
+            }
+
+            // ─── D. RECOMMENDATION EXPLANATION ───
+            Card(
+                colors = CardDefaults.cardColors(containerColor = PrimeCardWhite),
+                shape = RoundedCornerShape(14.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Science, contentDescription = null, tint = PrimeGreen, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = AppStrings.get("why_recommended", currentLang),
+                            color = PrimeGreenDark,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = CenturyGothicFontFamily,
+                            fontSize = 14.sp
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = analysis.whatIsHappening,
+                        color = PrimeTextDark,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp
+                    )
+
+                    analysis.countermeasureNote?.let { note ->
+                        Spacer(modifier = Modifier.height(6.dp))
                         Surface(
-                            color = Color(0xFF3A351E),
-                            shape = RoundedCornerShape(10.dp),
+                            color = PrimeLowYellow.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = "If Nutrients Are High (Countermeasure)",
-                                    color = Color(0xFFFFD54F),
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
-                                )
-                                Text(
-                                    text = analysis.countermeasureNote,
-                                    color = Color(0xFFFFF8E1),
-                                    fontSize = 12.sp,
-                                    lineHeight = 18.sp
-                                )
-                            }
-                        }
-                    }
-
-                    // Target Nutrients Needed per 1 Hectare
-                    Surface(
-                        color = subCardColor,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
                             Text(
-                                text = "Needed Nutrient per 1 Hectare",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
-                            Text(
-                                text = "• Nitrogen (N): ${analysis.nKgPerHa} kg/ha (${analysis.nStatus.label})",
-                                color = Color.LightGray,
-                                fontSize = 13.sp
-                            )
-                            Text(
-                                text = "• Phosphorus (P): ${analysis.p2o5KgPerHa} kg/ha (${analysis.pStatus.label})",
-                                color = Color.LightGray,
-                                fontSize = 13.sp
-                            )
-                            Text(
-                                text = "• Potassium (K): ${analysis.k2oKgPerHa} kg/ha (${analysis.kStatus.label})",
-                                color = Color.LightGray,
-                                fontSize = 13.sp
+                                text = "⚠️ Agronomic Note: $note",
+                                color = PrimeGreenDark,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(8.dp)
                             )
                         }
-                    }
-
-                    // Fertilizer Needed (Urea, Solophos, MOP)
-                    Surface(
-                        color = subCardColor,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = "Fertilizer Needed per 1 Hectare",
-                                color = neonGreen,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
-                            )
-                            Text(
-                                text = "• Urea (46% N): ${SoilNutrientEvaluator.formatKg(analysis.weights.ureaKg)} (~${SoilNutrientEvaluator.formatSacks(analysis.weights.ureaSacks50Kg())})",
-                                color = Color.White,
-                                fontSize = 13.sp
-                            )
-                            Text(
-                                text = "• Solophos (18% P): ${if (analysis.p2o5KgPerHa == 0) "0.0 kg (Skip this season)" else "${SoilNutrientEvaluator.formatKg(analysis.weights.solophosKg)} (~${SoilNutrientEvaluator.formatSacks(analysis.weights.solophosSacks50Kg())})"}",
-                                color = Color.White,
-                                fontSize = 13.sp
-                            )
-                            Text(
-                                text = "• MOP (60% K): ${if (analysis.k2oKgPerHa == 0) "0.0 kg (Skip this season)" else "${SoilNutrientEvaluator.formatKg(analysis.weights.mopKg)} (~${SoilNutrientEvaluator.formatSacks(analysis.weights.mopSacks50Kg())})"}",
-                                color = Color.White,
-                                fontSize = 13.sp
-                            )
-                        }
-                    }
-
-                    // Simple Action Step
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "Simple Next Step",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                        Text(
-                            text = analysis.simpleStep,
-                            color = neonGreen,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp
-                        )
                     }
                 }
             }
 
-            Text("Fertilizer Schedules", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            // ─── E. APPLICATION SCHEDULES & ALARMS ───
+            Card(
+                colors = CardDefaults.cardColors(containerColor = PrimeCardWhite),
+                shape = RoundedCornerShape(14.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.Notifications, contentDescription = null, tint = PrimeGreen, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = AppStrings.get("schedules_reminders", currentLang),
+                                color = PrimeGreenDark,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = CenturyGothicFontFamily,
+                                fontSize = 13.5.sp
+                            )
+                        }
 
-            if (errorMessage != null) {
-                Text(errorMessage!!, color = Color(0xFFEF5350), fontSize = 12.sp)
-            }
-
-            if (notifications.isEmpty()) {
-                Text("No active schedules. Press + to add a notification.", color = Color.Gray, fontSize = 14.sp)
-            } else {
-                notifications.forEach { notif ->
-                    val expired = !notif.isRecurring && isDateExpired(notif.dateOrRule)
-                    Card(colors = CardDefaults.cardColors(containerColor = cardColor), modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        TextButton(
+                            onClick = { showAddModal = true },
+                            colors = ButtonDefaults.textButtonColors(contentColor = PrimeGreen)
                         ) {
-                            Column {
-                                if (notif.label.isNotBlank()) {
-                                    Text(notif.label, color = neonGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("${notif.time} ${notif.amPm}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                    if (expired) {
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text("EXPIRED", color = Color(0xFFEF5350), fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                            Text(AppStrings.get("add_schedule", currentLang), fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+                        }
+                    }
+
+                    if (notifications.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = AppStrings.get("no_schedules", currentLang),
+                                color = PrimeTextLight,
+                                fontSize = 11.5.sp
+                            )
+                        }
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            notifications.forEach { notif ->
+                                Surface(
+                                    color = PrimeBgLight,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column {
+                                            Text(notif.label, color = PrimeTextDark, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                            Text("${notif.time} ${notif.amPm} • ${notif.dateOrRule}", color = PrimeTextMedium, fontSize = 10.5.sp)
+                                        }
+
+                                        IconButton(onClick = { notifToDelete = notif }, modifier = Modifier.size(24.dp)) {
+                                            Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = PrimeErrorRed, modifier = Modifier.size(16.dp))
+                                        }
                                     }
                                 }
-                                Text(
-                                    if (notif.isRecurring) "Recurring: ${notif.dateOrRule}" else "Exact: ${notif.dateOrRule}",
-                                    color = if (expired) Color(0xFFEF5350) else Color.LightGray,
-                                    fontSize = 12.sp
-                                )
-                            }
-                            IconButton(onClick = { notifToDelete = notif }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = Color(0xFFEF5350))
                             }
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(80.dp))
-        }
-
-        FloatingActionButton(
-            onClick = { showAddModal = true },
-            containerColor = neonGreen,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).padding(bottom = 60.dp)
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = "Add Schedule", tint = bgColor)
+            Spacer(modifier = Modifier.height(84.dp))
         }
     }
 }
 
 @Composable
-private fun NutrientPill(
-    label: String,
-    status: NutrientStatus,
-    modifier: Modifier = Modifier
+fun FertilizerProductCard(
+    name: String,
+    nutrient: String,
+    quantityKg: Double,
+    sacks: Double,
+    timing: String,
+    reason: String
 ) {
-    val tint = when (status) {
-        NutrientStatus.OPTIMAL -> Color(0xFF67C27B)
-        NutrientStatus.LOW -> Color(0xFFFFB74D)
-        NutrientStatus.HIGH -> Color(0xFFFF8A65)
+    Surface(
+        color = PrimeBgLight,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(name, color = PrimeGreenDark, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Surface(
+                    shape = RoundedCornerShape(4.dp),
+                    color = PrimeGreen
+                ) {
+                    Text(
+                        "${quantityKg.toInt()} kg/ha (~${String.format(Locale.US, "%.1f", sacks)} sacks)",
+                        color = PrimeWhite,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(nutrient, color = PrimeGreenSecondary, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text("Timing: $timing", color = PrimeTextDark, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Text("Why: $reason", color = PrimeTextMedium, fontSize = 10.5.sp)
+        }
+    }
+}
+
+@Composable
+fun GuideStepItem(number: String, title: String, desc: String) {
+    Row(modifier = Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+        Surface(
+            shape = CircleShape,
+            color = PrimeGreen,
+            modifier = Modifier.size(18.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(number, color = PrimeWhite, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Column {
+            Text(title, color = PrimeGreenDark, fontWeight = FontWeight.Bold, fontSize = 11.5.sp)
+            Text(desc, color = PrimeTextMedium, fontSize = 11.sp, lineHeight = 15.sp)
+        }
+    }
+}
+
+@Composable
+fun NutrientPill(label: String, status: NutrientStatus, modifier: Modifier = Modifier) {
+    val (color, text) = when (status) {
+        NutrientStatus.LOW -> PrimeLowYellow to "Low"
+        NutrientStatus.OPTIMAL -> PrimeOptimalGreen to "Optimal"
+        NutrientStatus.HIGH -> PrimeHighRed to "High"
     }
 
     Surface(
-        color = Color(0xFF1E402C),
-        shape = RoundedCornerShape(8.dp),
+        color = color.copy(alpha = 0.14f),
+        shape = RoundedCornerShape(6.dp),
         modifier = modifier
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(text = label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text(text = status.label, color = tint, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Text(text = label, color = PrimeTextDark, fontWeight = FontWeight.Bold, fontSize = 10.5.sp)
+            Text(text = text, color = color, fontWeight = FontWeight.Bold, fontSize = 9.5.sp)
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddNotificationModal(
-    cardColor: Color,
-    neonGreen: Color,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, Boolean, String) -> Unit
+    onSave: (label: String, time: String, amPm: String, isRecurring: Boolean, rule: String) -> Unit
 ) {
-    var label by remember { mutableStateOf("") }
-    var time by remember { mutableStateOf("") }
+    var label by remember { mutableStateOf("Urea Top-Dressing") }
+    var time by remember { mutableStateOf("07:00") }
     var amPm by remember { mutableStateOf("AM") }
-    var isRecurring by remember { mutableStateOf(true) }
-    var exactDate by remember { mutableStateOf("") }
-
-    var timeError by remember { mutableStateOf(false) }
-    var dateError by remember { mutableStateOf(false) }
-
-    var expandedAmPm by remember { mutableStateOf(false) }
-    var expandedRecurring by remember { mutableStateOf(false) }
-    var recurringRule by remember { mutableStateOf("Sundays to Mondays") }
-    val recurringOptions = listOf("Sundays to Mondays", "Weekdays", "Weekends", "Every nth of the month")
-    var nthDay by remember { mutableStateOf("1") }
-
-    var showDatePicker by remember { mutableStateOf(false) }
-    val datePickerState = rememberDatePickerState()
-
-    fun validateTime(): Boolean = "^(0[1-9]|1[0-2]):[0-5][0-9]$".toRegex().matches(time)
-    fun validateDate(): Boolean {
-        if (!"^(0[1-9]|1[0-2])/(0[1-9]|[12][0-9]|3[01])/\\d{4}$".toRegex().matches(exactDate)) return false
-        val format = SimpleDateFormat("MM/dd/yyyy", Locale.US).apply { isLenient = false }
-        return try { format.parse(exactDate); true } catch (e: Exception) { false }
-    }
-
-    if (showDatePicker) {
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { millis ->
-                        val format = SimpleDateFormat("MM/dd/yyyy", Locale.US)
-                        exactDate = format.format(java.util.Date(millis))
-                        dateError = false
-                    }
-                    showDatePicker = false
-                }) { Text("OK", color = neonGreen) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel", color = Color.Gray) }
-            }
-        ) {
-            DatePicker(state = datePickerState)
-        }
-    }
+    var rule by remember { mutableStateOf("Daily") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = cardColor,
-        title = { Text("Add Schedule", color = Color.White) },
+        title = { Text("Add Fertilizer Schedule", color = PrimeGreenDark, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = label,
                     onValueChange = { label = it },
-                    label = { Text("Label (Optional)", color = Color.LightGray) },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
-                    singleLine = true
+                    label = { Text("Task Description") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
-
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = time,
-                        onValueChange = { newValue ->
-                            val digits = newValue.filter { it.isDigit() }.take(4)
-                            var formatted = ""
-                            for (i in digits.indices) {
-                                formatted += digits[i]
-                                if (i == 1 && digits.length > 2) formatted += ":"
-                            }
-                            time = formatted
-                            timeError = false
-                        },
-                        label = { Text("Time (HH:MM)", color = Color.LightGray) },
-                        modifier = Modifier.weight(1f),
-                        isError = timeError,
-                        supportingText = if (timeError) { { Text("Invalid time (01:00 - 12:59)") } } else null,
-                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White),
-                        placeholder = { Text("08:00", color = Color.Gray) }
+                        onValueChange = { time = it },
+                        label = { Text("Time (HH:MM)") },
+                        modifier = Modifier.weight(1f)
                     )
-
-                    ExposedDropdownMenuBox(expanded = expandedAmPm, onExpandedChange = { expandedAmPm = !expandedAmPm }, modifier = Modifier.weight(0.7f)) {
-                        OutlinedTextField(
-                            value = amPm,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("AM/PM", color = Color.LightGray) },
-                            modifier = Modifier.menuAnchor(),
-                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
-                        )
-                        ExposedDropdownMenu(expanded = expandedAmPm, onDismissRequest = { expandedAmPm = false }) {
-                            DropdownMenuItem(text = { Text("AM") }, onClick = { amPm = "AM"; expandedAmPm = false })
-                            DropdownMenuItem(text = { Text("PM") }, onClick = { amPm = "PM"; expandedAmPm = false })
-                        }
-                    }
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = isRecurring, onClick = { isRecurring = true }, colors = RadioButtonDefaults.colors(selectedColor = neonGreen))
-                    Text("Recurring", color = Color.White)
-                    Spacer(modifier = Modifier.width(16.dp))
-                    RadioButton(selected = !isRecurring, onClick = { isRecurring = false; dateError = false }, colors = RadioButtonDefaults.colors(selectedColor = neonGreen))
-                    Text("Exact Date", color = Color.White)
-                }
-
-                if (isRecurring) {
-                    ExposedDropdownMenuBox(expanded = expandedRecurring, onExpandedChange = { expandedRecurring = !expandedRecurring }) {
-                        OutlinedTextField(
-                            value = recurringRule,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Recurrence", color = Color.LightGray) },
-                            modifier = Modifier.menuAnchor().fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
-                        )
-                        ExposedDropdownMenu(expanded = expandedRecurring, onDismissRequest = { expandedRecurring = false }) {
-                            recurringOptions.forEach { selection ->
-                                DropdownMenuItem(
-                                    text = { Text(selection) },
-                                    onClick = {
-                                        recurringRule = selection
-                                        expandedRecurring = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    if (recurringRule == "Every nth of the month") {
-                        OutlinedTextField(
-                            value = nthDay,
-                            onValueChange = { if (it.length <= 2 && it.all { char -> char.isDigit() }) nthDay = it },
-                            label = { Text("Day of month (1-31)", color = Color.LightGray) },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
-                        )
-                        Text("Note: Day 31 shifts to the last day of the month for shorter months.", color = neonGreen, fontSize = 10.sp)
-                    }
-                } else {
                     OutlinedTextField(
-                        value = exactDate,
-                        onValueChange = { newValue ->
-                            val digits = newValue.filter { it.isDigit() }.take(8)
-                            var formatted = ""
-                            for (i in digits.indices) {
-                                formatted += digits[i]
-                                if (i == 1 && digits.length > 2) formatted += "/"
-                                if (i == 3 && digits.length > 4) formatted += "/"
-                            }
-                            exactDate = formatted
-                            dateError = false
-                        },
-                        label = { Text("Date (MM/DD/YYYY)", color = Color.LightGray) },
-                        modifier = Modifier.fillMaxWidth(),
-                        isError = dateError,
-                        supportingText = if (dateError) { { Text("Invalid date format") } } else null,
-                        placeholder = { Text("12/31/2026", color = Color.Gray) },
-                        trailingIcon = {
-                            IconButton(onClick = { showDatePicker = true }) {
-                                Icon(Icons.Filled.CalendarToday, contentDescription = "Pick Date", tint = neonGreen)
-                            }
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White)
+                        value = amPm,
+                        onValueChange = { amPm = it },
+                        label = { Text("AM/PM") },
+                        modifier = Modifier.width(90.dp)
                     )
                 }
+                OutlinedTextField(
+                    value = rule,
+                    onValueChange = { rule = it },
+                    label = { Text("Rule / Date") },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                val isTimeValid = validateTime()
-                val isDateValid = if (!isRecurring) validateDate() else true
-
-                if (!isTimeValid) timeError = true
-                if (!isDateValid) dateError = true
-
-                if (isTimeValid && isDateValid) {
-                    val rule = if (!isRecurring) exactDate else if (recurringRule == "Every nth of the month") "Day $nthDay of month" else recurringRule
-                    onSave(label, time, amPm, isRecurring, rule)
-                }
-            }) { Text("Save", color = neonGreen) }
+            Button(
+                onClick = { onSave(label, time, amPm, true, rule) },
+                colors = ButtonDefaults.buttonColors(containerColor = PrimeGreen)
+            ) {
+                Text("Save", color = PrimeWhite)
+            }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = Color.Gray) }
+            TextButton(onClick = onDismiss) { Text("Cancel", color = PrimeTextLight) }
         }
     )
 }
